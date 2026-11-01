@@ -32,13 +32,16 @@ func createAOFTestFile(t *testing.T, path string) (*os.File, string) {
 }
 
 func TestReplay_FileDoesNotExist(t *testing.T) {
-	err := Replay("does-not-exist.aof", func(protocol.Value) error {
+	result, err := Replay("does-not-exist.aof", func(protocol.Value) error {
 		t.Fatal("apply should not be called")
 		return nil
 	})
 
 	if err != nil {
 		t.Fatalf("Replay() error = %v, want nil", err)
+	}
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
 	}
 }
 
@@ -64,7 +67,7 @@ func TestReplay_SingleCommand(t *testing.T) {
 
 	var got protocol.Value
 
-	err := Replay(path, func(value protocol.Value) error {
+	result, err := Replay(path, func(value protocol.Value) error {
 		got = value
 		return nil
 	})
@@ -72,7 +75,9 @@ func TestReplay_SingleCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Replay() error = %v", err)
 	}
-
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
+	}
 	if got.Type != protocol.Array {
 		t.Fatalf("command type = %v, want Array", got.Type)
 	}
@@ -127,7 +132,7 @@ func TestReplay_MultipleCommands(t *testing.T) {
 
 	var got []protocol.Value
 
-	err := Replay(path, func(value protocol.Value) error {
+	result, err := Replay(path, func(value protocol.Value) error {
 		got = append(got, value)
 		return nil
 	})
@@ -135,7 +140,9 @@ func TestReplay_MultipleCommands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Replay() error = %v", err)
 	}
-
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
+	}
 	if len(got) != len(commands) {
 		t.Fatalf("number of commands = %d, want %d", len(got), len(commands))
 	}
@@ -173,13 +180,16 @@ func TestReplay_MalformedRESP(t *testing.T) {
 		t.Fatalf("file.Close() error = %v", err)
 	}
 
-	err = Replay(path, func(protocol.Value) error {
+	result, err := Replay(path, func(protocol.Value) error {
 		t.Fatal("apply should not be called for malformed RESP")
 		return nil
 	})
 
 	if err == nil {
 		t.Fatal("Replay() error = nil, want error")
+	}
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
 	}
 }
 
@@ -204,10 +214,12 @@ func TestReplay_ApplyError(t *testing.T) {
 
 	wantErr := errors.New("apply failed")
 
-	err := Replay(path, func(protocol.Value) error {
+	result, err := Replay(path, func(protocol.Value) error {
 		return wantErr
 	})
-
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
+	}
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("Replay() error = %v, want %v", err, wantErr)
 	}
@@ -242,13 +254,16 @@ func TestReplay_InvalidPath(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := Replay(tt.path, func(protocol.Value) error {
+			result, err := Replay(tt.path, func(protocol.Value) error {
 				t.Fatal("apply should not be called")
 				return nil
 			})
 
 			if err == nil {
 				t.Fatal("Replay() error = nil, want error")
+			}
+			if result.Recovered {
+				t.Errorf("truncated %d from final record", result.TruncatedBytes)
 			}
 		})
 	}

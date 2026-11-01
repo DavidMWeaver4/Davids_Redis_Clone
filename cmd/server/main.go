@@ -25,9 +25,12 @@ func main() {
 	defer aof.Close()
 
 	srv := server.New(serverAddr, s, aof)
-	err = persistence.Replay(aofFilePath, srv.ReplayCommand)
+	result, err := persistence.Replay(aofFilePath, srv.ReplayCommand)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if result.Recovered {
+		log.Printf("AOF recovered: truncated %d bytes from incomplete final record", result.TruncatedBytes)
 	}
 
 	go func() {

@@ -51,8 +51,8 @@ func (s *Server) serve(listener net.Listener) error {
 	s.mu.Lock()
 	if s.shuttingDown {
 		s.mu.Unlock()
-		_ = listener.Close()
-		return nil
+		err := listener.Close()
+		return err
 	}
 	s.listener = listener
 	s.mu.Unlock()

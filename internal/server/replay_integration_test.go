@@ -88,9 +88,12 @@ func TestAOFReplay_Integration(t *testing.T) {
 		store: store.New(),
 	}
 
-	err = persistence.Replay("appendonly.aof", s.ReplayCommand)
+	result, err := persistence.Replay("appendonly.aof", s.ReplayCommand)
 	if err != nil {
 		t.Fatalf("Replay() error = %v", err)
+	}
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
 	}
 
 	value, ok, err := s.store.Get("foo")
@@ -156,25 +159,20 @@ func TestAOFReplay_Integration(t *testing.T) {
 }
 
 func TestAOF_ReplayStopsOnApplyError(t *testing.T) {
-	aofDir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(aofDir, "data"), 0o755); err != nil {
-		t.Fatalf("create data directory: %v", err)
+	dirName := filepath.Join("test-aof", filepath.Base(t.TempDir()))
+	fileName := filepath.Join(dirName, "test.aof")
+
+	err := os.MkdirAll(filepath.Join("data", dirName), 0o755)
+	if err != nil {
+		t.Fatalf("create AOF test directory: %v", err)
 	}
 
-	oldDir, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("get working directory: %v", err)
-	}
-	if err := os.Chdir(aofDir); err != nil {
-		t.Fatalf("change working directory: %v", err)
-	}
 	t.Cleanup(func() {
-		if err := os.Chdir(oldDir); err != nil {
-			t.Errorf("restore working directory: %v", err)
+		err := os.RemoveAll(filepath.Join("data", dirName))
+		if err != nil {
+			t.Errorf("remove AOF test directory: %v", err)
 		}
 	})
-
-	fileName := "test.aof"
 
 	aof, err := persistence.NewAOF(persistence.AOFConfig{
 		Path:        fileName,
@@ -225,9 +223,12 @@ func TestAOF_ReplayStopsOnApplyError(t *testing.T) {
 
 	srv := New("127.0.0.1:0", st, nil)
 
-	err = persistence.Replay(fileName, srv.ReplayCommand)
+	result, err := persistence.Replay(fileName, srv.ReplayCommand)
 	if err == nil {
 		t.Fatal("expected Replay() to return an error for an invalid command")
+	}
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
 	}
 
 	value, ok, err := st.Get("name")
@@ -235,7 +236,7 @@ func TestAOF_ReplayStopsOnApplyError(t *testing.T) {
 		t.Fatalf("get name: %v", err)
 	}
 	if !ok {
-		t.Errorf("name key does not exist")
+		t.Fatalf("name key does not exist")
 	}
 	if value != "David" {
 		t.Errorf("name = %q, want %q", value, "David")

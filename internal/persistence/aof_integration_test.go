@@ -39,12 +39,15 @@ func TestAOF_RESPRoundTrip(t *testing.T) {
 
 	var got protocol.Value
 
-	err = Replay(path, func(value protocol.Value) error {
+	result, err := Replay(path, func(value protocol.Value) error {
 		got = value
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("Replay() error = %v", err)
+	}
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
 	}
 
 	if got.Type != protocol.Array {
@@ -75,7 +78,7 @@ func TestReplay_EmptyAOF(t *testing.T) {
 
 	called := false
 
-	err := Replay(path, func(protocol.Value) error {
+	result, err := Replay(path, func(protocol.Value) error {
 		called = true
 		return nil
 	})
@@ -83,7 +86,9 @@ func TestReplay_EmptyAOF(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Replay() error = %v, want nil", err)
 	}
-
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
+	}
 	if called {
 		t.Fatal("apply should not be called for an empty AOF")
 	}
@@ -135,7 +140,7 @@ func TestReplay_StopsAfterApplyFails(t *testing.T) {
 	wantErr := errors.New("apply failed")
 	callCount := 0
 
-	err = Replay(path, func(protocol.Value) error {
+	result, err := Replay(path, func(protocol.Value) error {
 		callCount++
 
 		if callCount == 2 {
@@ -144,6 +149,9 @@ func TestReplay_StopsAfterApplyFails(t *testing.T) {
 
 		return nil
 	})
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
+	}
 
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("Replay() error = %v, want %v", err, wantErr)
@@ -208,14 +216,16 @@ func TestAOF_ReopenExistingAndAppend(t *testing.T) {
 
 	var got []protocol.Value
 
-	err = Replay(path, func(command protocol.Value) error {
+	result, err := Replay(path, func(command protocol.Value) error {
 		got = append(got, command)
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("Replay() error = %v", err)
 	}
-
+	if result.Recovered {
+		t.Errorf("truncated %d from final record", result.TruncatedBytes)
+	}
 	if len(got) != 2 {
 		t.Fatalf("replayed commands = %d, want 2", len(got))
 	}
