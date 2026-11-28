@@ -103,6 +103,10 @@ func (s *Server) execute(client *Client, command protocol.Value) protocol.Value 
 	if isWriteCommand(commandName) && s.persistenceUnavailable() {
 		return protocol.NewError("persistence unavailable")
 	}
+	if isWriteCommand(commandName) {
+		s.writeMu.Lock()
+		defer s.writeMu.Unlock()
+	}
 	if client.inTransaction &&
 		commandName != "MULTI" &&
 		commandName != "EXEC" &&

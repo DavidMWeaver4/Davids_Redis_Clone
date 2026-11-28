@@ -25,6 +25,7 @@ type Server struct {
 	clients      map[net.Conn]*Client
 	shuttingDown bool
 
+	writeMu           sync.Mutex
 	aof               *persistence.AOF
 	persistenceFailed bool
 	monitorOnce       sync.Once

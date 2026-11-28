@@ -35,12 +35,17 @@ type AOFConfig struct {
 type AOF struct {
 	mu     sync.Mutex
 	file   *os.File
+	path   string
 	policy FsyncPolicy
 
 	stop      chan struct{}
 	wg        sync.WaitGroup
 	closeOnce sync.Once
 	errors    chan error
+
+	rewriteActive  bool
+	rewriteRunning bool
+	rewriteBuffer  []protocol.Value
 }
 
 func NewAOF(config AOFConfig) (*AOF, error) {
@@ -70,6 +75,7 @@ func NewAOF(config AOFConfig) (*AOF, error) {
 	}
 
 	aof.file = file
+	aof.path = fp
 	aof.errors = make(chan error, 1)
 
 	if aof.policy == FsyncEverySec {
@@ -121,9 +127,16 @@ func (a *AOF) Append(command protocol.Value) error {
 	if err != nil {
 		return err
 	}
-	if a.policy == FsyncAlways {
-		return a.file.Sync()
+	if a.rewriteActive {
+		a.rewriteBuffer = append(a.rewriteBuffer, command)
 	}
+	if a.policy == FsyncAlways {
+		err = a.file.Sync()
+		if err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 
