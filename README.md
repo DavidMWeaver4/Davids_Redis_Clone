@@ -42,6 +42,26 @@ A Redis-inspired in-memory key-value server written in Go. Built to explore TCP 
 - Race detection
 - Automated CI
 
+## Performance & Benchmarks
+Benchmarked using the official `redis-benchmark` tool across varying levels of concurrent client connections (100,000 total requests per test):
+
+| Concurrency (Clients) | Command | Throughput (req/sec) | p50 Latency |
+| :--- | :--- | :--- | :--- |
+| **50** | `GET` | ~85,000 | 0.33 ms |
+| **50** | `SET` | ~58,000 | 1.06 ms |
+| **100** | `GET` | ~85,000 | 0.64 ms |
+| **100** | `SET` | ~74,000 | 1.30 ms |
+| **200** | `GET` | ~81,000 | 1.27 ms |
+| **200** | `SET` | ~79,000 | 2.10 ms |
+
+### Test Reproduction
+```bash
+# Start server
+go run .
+
+# Run benchmark in another terminal
+redis-benchmark -p 6379 -c 200 -n 100000 -t get,set -q
+
 ## Architecture 
 ```
 Client
