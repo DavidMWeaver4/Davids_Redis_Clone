@@ -179,3 +179,57 @@ func TestServer_RewriteAOF_ConcurrentWritesStayConsistent(t *testing.T) {
 		t.Fatalf("restored counter = %q, want %q", restoredValue, inMemory)
 	}
 }
+func TestServer_BgRewriteAOF(t *testing.T) {
+	dirName := filepath.Join("test-aof", filepath.Base(t.TempDir()))
+	fileName := filepath.Join(dirName, "rewrite_bg.aof")
+
+	if err := os.MkdirAll(filepath.Join("data", dirName), 0o755); err != nil {
+		t.Fatalf("create AOF test directory: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(filepath.Join("data", dirName)); err != nil {
+			t.Errorf("remove AOF test directory: %v", err)
+		}
+	})
+
+	original := store.New()
+	defer original.Close()
+	original.Set("foo", "bar", 0)
+
+	aof, err := persistence.NewAOF(persistence.AOFConfig{
+		Path:        fileName,
+		FsyncPolicy: persistence.FsyncNo,
+	})
+	if err != nil {
+		t.Fatalf("NewAOF() error = %v", err)
+	}
+
+	srv := New("", original, aof)
+
+	command := protocol.NewArray([]protocol.Value{
+		protocol.NewBulkString("BGREWRITEAOF"),
+	})
+	response := srv.execute(&Client{}, command)
+	if response.Type == protocol.Error {
+		t.Fatalf("BGREWRITEAOF error = %s", response.Str)
+	}
+
+	srv.wg.Wait()
+
+	if err := aof.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	restored := store.New()
+	defer restored.Close()
+	restoreSrv := New("", restored, nil)
+
+	if _, err := persistence.Replay(fileName, restoreSrv.ReplayCommand); err != nil {
+		t.Fatalf("Replay() error = %v", err)
+	}
+
+	value, ok, err := restored.Get("foo")
+	if err != nil || !ok || value != "bar" {
+		t.Fatalf("restored foo = %q, %v, %v; want bar, true, nil", value, ok, err)
+	}
+}

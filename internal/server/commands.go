@@ -16,11 +16,12 @@ var commandHandlers map[string]commandHandler
 func init() {
 	commandHandlers = map[string]commandHandler{
 		//Core
-		"PING":   ping,
-		"SET":    set,
-		"GET":    get,
-		"DEL":    deleteCommand,
-		"EXISTS": exists,
+		"PING":         ping,
+		"SET":          set,
+		"GET":          get,
+		"DEL":          deleteCommand,
+		"EXISTS":       exists,
+		"BGREWRITEAOF": bgrewriteaof,
 		//Transactions
 		"MULTI":   multi,
 		"EXEC":    exec,

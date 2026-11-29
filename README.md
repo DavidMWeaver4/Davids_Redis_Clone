@@ -35,6 +35,7 @@ A Redis-inspired in-memory key-value server written in Go. Built to explore TCP 
 - RESP encoding / decoding
 - Append-only file persistence
 - AOF replay during server startup
+- BGREWRITEAOF rewrites the append-only file in the background
 - Redis like responses
 - Unit testing on protocol, server, persistence, and storage layers
 - Key expiration (lazy and active)
@@ -81,6 +82,7 @@ The server separates protocol handling, command execution, persistence, and data
 -	SET
 -	GET
 -	DEL
+- BGREWRITEAOF
 ### Expiration/Key Management
 -	EXISTS
 - TTL
@@ -143,7 +145,8 @@ Supported RESP values
 - Null Arrays
 ## Persistence
 The server currently uses an Append-Only File for persistence
-Write commands are encoded using RESP and appended to the AOF.
+Write commands which are encoded using RESP and appended to the AOF.
+It also features a background rewrite of the AOF
 On startup:
 AOF File
    ↓

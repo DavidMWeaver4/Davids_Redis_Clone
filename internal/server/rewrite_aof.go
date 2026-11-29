@@ -1,21 +1,51 @@
 package server
 
-import "errors"
+import (
+	"errors"
+	"log"
+
+	"github.com/DavidMWeaver4/Davids_Redis_Clone/internal/protocol"
+	"github.com/DavidMWeaver4/Davids_Redis_Clone/internal/store"
+)
 
 func (s *Server) RewriteAOF() error {
+	snapshot, err := s.beginRewrite()
+	if err != nil {
+		return err
+	}
+	return s.aof.Rewrite(snapshot)
+}
+func (s *Server) beginRewrite() ([]store.EntrySnapshot, error) {
 	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 
 	if s.aof == nil {
-		s.writeMu.Unlock()
-		return errors.New("AOF is not enabled")
+		return nil, errors.New("AOF is not enabled")
 	}
 	err := s.aof.StartRewriteBuffer()
 	if err != nil {
-		s.writeMu.Unlock()
-		return err
+		return nil, err
 	}
-	snapshot := s.store.Snapshot()
-	s.writeMu.Unlock()
+	return s.store.Snapshot(), nil
+}
 
-	return s.aof.Rewrite(snapshot)
+// TODO add admin check one authentication layer is added
+func bgrewriteaof(s *Server, client *Client, args []string) protocol.Value {
+	if len(args) != 0 {
+		return protocol.NewError("wrong number of arguments for 'BGREWRITEAOF'")
+	}
+	snapshot, err := s.beginRewrite()
+	if err != nil {
+		return protocol.NewError(err.Error())
+	}
+	aof := s.aof
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		err := aof.Rewrite(snapshot)
+		if err != nil {
+			log.Printf("AOF rewrite failed: %v", err)
+		}
+	}()
+	return protocol.NewSimpleString("Background append only file rewriting started")
 }
